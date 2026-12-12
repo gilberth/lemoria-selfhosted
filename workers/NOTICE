@@ -1,0 +1,9 @@
+Lemoria Workers — community adaptation for Cloudflare Workers.
+Original Lemoria Platform: devcristianlopez / Lemoria.
+Reference: public container ghcr.io/devcristianlopez/lemoria-platform:latest,
+version 0.6.0, revision 92b58fde2d7efd757e0349f5187b1ef2e58ea48c,
+digest sha256:2f0857c43ffeeb5f4b102f670fbb1aa2dae744f0aafe8c661857ff1a99d10a84.
+The image's README and pyproject.toml declare Apache-2.0.
+The original self-hosted repository includes the Apache-2.0 license.
+The Workers implementation is modified for D1 and a single-tenant stateless MCP.
+No claim of official support or full upstream equivalence.
