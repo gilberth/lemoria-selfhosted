@@ -71,9 +71,9 @@ async function execute(db,name,a){
  const get=async id=>decode(await stmt("SELECT * FROM memories WHERE id=? AND project_id=?",id,PROJECT).first());
  const need=async id=>{const r=await get(id);if(!r)throw new InputError("Memory not found");return r;};
  const source=(x,prior={})=>({...prior,...Object.fromEntries(Object.keys(provenance).filter(k=>k in x).map(k=>[k,x[k]]))});
- const insert=async(x,status="active")=>{
+ const insert=async(x,status="active",proposalOrigin=0)=>{
   const id=crypto.randomUUID(),time=now();
-  await stmt("INSERT INTO memories(id,project_id,type,title,content,status,structured_data,tags,source,confidence,importance,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",id,PROJECT,x.type||"semantic",x.title,x.content,status,JSON.stringify(x.structured_data||{}),JSON.stringify(x.tags||[]),JSON.stringify(source(x)),x.confidence??.9,x.importance??.5,time,time).run();
+  await stmt("INSERT INTO memories(id,project_id,type,title,content,status,structured_data,tags,source,confidence,importance,created_at,updated_at,proposal_origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,PROJECT,x.type||"semantic",x.title,x.content,status,JSON.stringify(x.structured_data||{}),JSON.stringify(x.tags||[]),JSON.stringify(source(x)),x.confidence??.9,x.importance??.5,time,time,proposalOrigin).run();
   return get(id);
  };
  const search=async(q,types,limit)=>{
@@ -81,19 +81,19 @@ async function execute(db,name,a){
   const cond=types?.length?" AND m.type IN ("+types.map(()=>"?").join(",")+")":"";
   return (await rows(stmt("SELECT m.*,bm25(memories_fts) AS score FROM memories_fts JOIN memories m ON m.rowid=memories_fts.rowid WHERE memories_fts MATCH ? AND m.project_id=? AND m.status='active'"+cond+" ORDER BY score,m.importance DESC,m.updated_at DESC LIMIT ?",match,PROJECT,...(types||[]),limit))).map(decode);
  };
- const list=async(status,type,limit)=>{
+ const list=async(status,type,limit,proposalsOnly=false)=>{
   const parts=["project_id=?","status=?"];const args=[PROJECT,status];
-  if(type){parts.push("type=?");args.push(type);}
+  if(type){parts.push("type=?");args.push(type);}if(proposalsOnly)parts.push("proposal_origin=1");
   return (await rows(stmt("SELECT * FROM memories WHERE "+parts.join(" AND ")+" ORDER BY updated_at DESC LIMIT ?",...args,limit))).map(decode);
  };
  if(name==="memory_store"&&!a.analyze)return insert(a);
  if(name==="memory_analyze"||(name==="memory_store"&&a.analyze)){
   const candidates=analyze(a.content,a.hint_type||a.type);
-  const statements=candidates.map(c=>{const id=crypto.randomUUID(),t=now();return stmt("INSERT INTO memories(id,project_id,type,title,content,status,structured_data,tags,source,confidence,importance,created_at,updated_at) VALUES(?,?,?,?,?,'proposed','{}','[]',?,?,?,?,?)",id,PROJECT,c.type,c.title,c.content,JSON.stringify(source(a)),c.confidence,c.importance,t,t);});
+  const statements=candidates.map(c=>{const id=crypto.randomUUID(),t=now();return stmt("INSERT INTO memories(id,project_id,type,title,content,status,structured_data,tags,source,confidence,importance,created_at,updated_at,proposal_origin) VALUES(?,?,?,?,?,'proposed','{}','[]',?,?,?,?,?,1)",id,PROJECT,c.type,c.title,c.content,JSON.stringify(source(a)),c.confidence,c.importance,t,t);});
   if(statements.length)await db.batch(statements);
   return {status:"completed",provider:"heuristic",proposals_created:candidates.length,auto_apply:false};
  }
- if(name==="memory_propose")return insert({...a,type:a.memory_type,confidence:a.confidence??.6,structured_data:{...a.structured_data,reasoning:a.reasoning||""}},"proposed");
+ if(name==="memory_propose")return insert({...a,type:a.memory_type,confidence:a.confidence??.6,structured_data:{...a.structured_data,reasoning:a.reasoning||""}},"proposed",1);
  if(name==="memory_decide")return insert({...a,type:"decision",content:a.decision,structured_data:{decision:a.decision,rationale:a.rationale||"",alternatives:a.alternatives||[]}},a.status==="accepted"?"active":"proposed");
  if(name==="memory_get")return need(a.memory_id);
  if(name==="memory_search")return {project_id:PROJECT,mode:"text",items:await search(a.query,a.types,a.limit??10)};
@@ -113,9 +113,9 @@ async function execute(db,name,a){
   if(res.meta.changes!==1)throw new InputError("Version conflict");
   return get(old.id);
  }
- if(name==="memory_proposals")return {items:await list(({pending:"proposed",accepted:"active",rejected:"rejected"})[a.status??"pending"],null,a.limit??20)};
+ if(name==="memory_proposals")return {items:await list(({pending:"proposed",accepted:"active",rejected:"rejected"})[a.status??"pending"],null,a.limit??20,true)};
  if(name==="memory_decisions")return {items:await list(({accepted:"active",proposed:"proposed",rejected:"rejected",archived:"archived"})[a.status??"accepted"],"decision",a.limit??20)};
- if(name==="memory_project_brief")return {project_id:PROJECT,latest_memories:await list("active",null,10),accepted_decisions:await list("active","decision",10),pending_proposals:await list("proposed",null,10)};
+ if(name==="memory_project_brief")return {project_id:PROJECT,latest_memories:await list("active",null,10),accepted_decisions:await list("active","decision",10),pending_proposals:await list("proposed",null,10,true),pending_decisions:await list("proposed","decision",10)};
  if(name==="memory_relate"){
   if(a.from_memory_id===a.to_memory_id)throw new InputError("Cannot relate a memory to itself");
   await need(a.from_memory_id);await need(a.to_memory_id);const id=crypto.randomUUID();

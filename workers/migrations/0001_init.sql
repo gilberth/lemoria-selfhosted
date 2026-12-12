@@ -3,6 +3,7 @@ CREATE TABLE memories (
  title TEXT NOT NULL, content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('active','proposed','archived','rejected')),
  structured_data TEXT NOT NULL DEFAULT '{}', tags TEXT NOT NULL DEFAULT '[]', source TEXT NOT NULL DEFAULT '{}',
  confidence REAL NOT NULL CHECK(confidence BETWEEN 0 AND 1), importance REAL NOT NULL CHECK(importance BETWEEN 0 AND 1),
+ proposal_origin INTEGER NOT NULL DEFAULT 0 CHECK(proposal_origin IN (0,1)),
  version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, change_reason TEXT
 );
 CREATE INDEX memories_project ON memories(project_id,status,updated_at);
